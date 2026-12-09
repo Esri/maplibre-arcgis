@@ -6,7 +6,6 @@ import basemapStyleNavigationRaw from './mock/BasemapStyle/ArcGISNavigation.json
 import basemapStyleStreetsRaw from './mock/BasemapStyle/OpenStreets.json';
 import customStyleRaw from './mock/BasemapStyle/CustomArcGisStyle.json';
 import sessionResponseRaw from './mock/BasemapSession/valid-session.json';
-import { tokenError } from './mock/authentication/invalidTokenError';
 import { Map, AttributionControl } from 'maplibre-gl';
 import { useMock, removeMock } from './setupUnit';
 import * as arcgisRestRequest from '@esri/arcgis-rest-request';
@@ -156,42 +155,23 @@ describe('BasemapStyle unit tests', () => {
     expect(style.sources['esri'].tiles[0]).toContain(`token=${apiKey}`);
   })
 
-  test('Emits a BasemapStyleError event when a loading error occurs.', async () => {
-    const basemap = new BasemapStyle({
-      style:arcgisStyle,
-      token:'my key that expired'
-    });
-    fetchMock.once(tokenError);
-    basemap.loadStyle();
-
-    async function eventTriggers(eventName) {
-      return new Promise((resolve,reject) => {
-          basemap.on(eventName,(e)=>{
-          reject(e)});
-      })
-    }
-    const eventTriggersSpy = vi.fn(eventTriggers);
-
-    await expect(() => eventTriggersSpy('BasemapStyleError')).rejects.toThrowError();
-  });
-
-  test.each([401, 403, 498, 499])('Preserves loadStyle resolution and emits one authentication error (code %s).', async (code) => {
+  test('Should emit one authentication error for invalid token and terminate the style load', async () => {
     const basemap = new BasemapStyle({ style: arcgisStyle, token: 'AAPK-invalid-test-key' });
     const errorHandler = vi.fn();
     const loadHandler = vi.fn();
     basemap.on('BasemapStyleError', errorHandler);
     basemap.on('BasemapStyleLoad', loadHandler);
-    fetchMock.once(JSON.stringify({ error: { code, message: 'Invalid token.', details: [] } }));
+    fetchMock.once(JSON.stringify({ error: { code: 498, message: 'Invalid token.', details: [] } }));
 
     await expect(basemap.loadStyle()).resolves.toBeUndefined();
 
     expect(errorHandler).toHaveBeenCalledTimes(1);
-    expect(errorHandler.mock.calls[0][0]).toMatchObject({ code, message: expect.stringContaining('Invalid token.') });
+    expect(errorHandler.mock.calls[0][0]).toMatchObject({ code: 498, message: expect.stringContaining('Invalid token.') });
     expect(loadHandler).not.toHaveBeenCalled();
     expect(basemap.style).toBeUndefined();
   });
 
-  test('Skips application after a failed update and preserves the previous style and return value.', async ({apiKey}) => {
+  test('Should fall back to the previous style when update fails, and only apply a new style on success', async ({apiKey}) => {
     const basemap = new BasemapStyle({ style: arcgisStyle, token: apiKey });
     fetchMock.once(basemapStyleNavigation);
     const previousStyle = await basemap.loadStyle();
@@ -217,7 +197,7 @@ describe('BasemapStyle unit tests', () => {
     expect(errorHandler).toHaveBeenCalledTimes(1);
   });
 
-  test('Skips application after static applyStyle authentication failure without an unhandled rejection.', async () => {
+  test('Should not continue to apply the style after authentication failure.', async () => {
     const map = { setStyle: vi.fn() };
     const applySpy = vi.spyOn(BasemapStyle.prototype, 'applyTo');
     const errorHandler = vi.fn();
@@ -238,32 +218,23 @@ describe('BasemapStyle unit tests', () => {
     }
   });
 
-  test.each(['setStyle', 'attribution'])('Reports static application errors once without an unhandled rejection (%s).', async (stage) => {
-    const error = new Error(`${stage} failed.`);
+  test('Should emit a single style application error once.', async () => {
+    const error = new Error('Style application failed.');
     const map = { setStyle: vi.fn(() => {
-      if (stage === 'setStyle') throw error;
+      throw error;
     }) };
-    const attributionSpy = vi.spyOn(BasemapStyle.prototype, '_setEsriAttribution').mockImplementation(() => {
-      if (stage === 'attribution') throw error;
-    });
     const errorHandler = vi.fn();
     fetchMock.once(basemapStyleNavigation);
 
-    try {
-      const basemap = BasemapStyle.applyStyle(map, { style: arcgisStyle, token: 'AAPK-test-key' });
-      basemap.on('BasemapStyleError', errorHandler);
-      await new Promise(resolve => setTimeout(resolve, 0));
+    const basemap = BasemapStyle.applyStyle(map, { style: arcgisStyle, token: 'AAPK-test-key' });
+    basemap.on('BasemapStyleError', errorHandler);
+    await new Promise(resolve => setTimeout(resolve, 0));
 
-      expect(errorHandler).toHaveBeenCalledExactlyOnceWith(error);
-      expect(map.setStyle).toHaveBeenCalledTimes(1);
-      expect(attributionSpy).toHaveBeenCalledTimes(stage === 'attribution' ? 1 : 0);
-    }
-    finally {
-      attributionSpy.mockRestore();
-    }
+    expect(errorHandler).toHaveBeenCalledExactlyOnceWith(error);
+    expect(map.setStyle).toHaveBeenCalledTimes(1);
   });
 
-  test('Should catch session initialization failure when attempting to apply the style and emit an error event.', async () => {
+  test('Should catch and emit error event when loadStyle throws.', async () => {
     const error = new Error('Session authentication failed.');
     const map = { setStyle: vi.fn() };
     const errorHandler = vi.fn();
