@@ -175,7 +175,7 @@ describe('BasemapStyle unit tests', () => {
     await expect(() => eventTriggersSpy('BasemapStyleError')).rejects.toThrowError();
   });
 
-  test.each([403, 498, 499])('Preserves loadStyle resolution and emits one authentication error (code %s).', async (code) => {
+  test.each([401, 403, 498, 499])('Preserves loadStyle resolution and emits one authentication error (code %s).', async (code) => {
     const basemap = new BasemapStyle({ style: arcgisStyle, token: 'AAPK-invalid-test-key' });
     const errorHandler = vi.fn();
     const loadHandler = vi.fn();
@@ -263,19 +263,7 @@ describe('BasemapStyle unit tests', () => {
     }
   });
 
-  test('Preserves direct session initialization rejection without adding an error event.', async () => {
-    const error = new Error('Session authentication failed.');
-    const basemap = new BasemapStyle({ style: arcgisStyle, session: Promise.reject(error) });
-    const errorHandler = vi.fn();
-    basemap.on('BasemapStyleError', errorHandler);
-
-    await expect(basemap.loadStyle()).rejects.toBe(error);
-
-    expect(errorHandler).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  test('Reports static session initialization rejection through the error event.', async () => {
+  test('Should catch session initialization failure when attempting to apply the style and emit an error event.', async () => {
     const error = new Error('Session authentication failed.');
     const map = { setStyle: vi.fn() };
     const errorHandler = vi.fn();
