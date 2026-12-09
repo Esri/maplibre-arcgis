@@ -171,7 +171,7 @@ describe('BasemapStyle unit tests', () => {
     expect(basemap.style).toBeUndefined();
   });
 
-  test('Should fall back to the previous style when update fails, and only apply a new style on success', async ({apiKey}) => {
+  test('Should leave the previous style unchanged when an update fails and apply a new style only on success', async ({apiKey}) => {
     const basemap = new BasemapStyle({ style: arcgisStyle, token: apiKey });
     fetchMock.once(basemapStyleNavigation);
     const previousStyle = await basemap.loadStyle();
