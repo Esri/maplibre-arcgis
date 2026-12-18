@@ -353,8 +353,8 @@ export class BasemapStyle {
       this._updatePreferences(options.preferences);
     }
 
-    await this.loadStyle();
-    this.applyTo(this._map, options.maplibreStyleOptions);
+    const style = await this.loadStyle();
+    if (style) this.applyTo(this._map, options.maplibreStyleOptions);
 
     return this.style;
   }
@@ -541,9 +541,11 @@ export class BasemapStyle {
 
     const basemapStyle = new BasemapStyle(options);
 
-    basemapStyle.loadStyle().then((_) => {
-      basemapStyle.applyTo(map, options.maplibreStyleOptions);
-    }).catch((e) => { throw e; });
+    basemapStyle.loadStyle().then((style) => {
+      if (style) basemapStyle.applyTo(map, options.maplibreStyleOptions);
+    }).catch((error: Error) => {
+      basemapStyle._styleErrorHandler(error);
+    });
 
     return basemapStyle;
   }
