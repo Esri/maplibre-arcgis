@@ -400,9 +400,9 @@ export class BasemapStyle {
       const source = style.sources[sourceId];
 
       if (source.type === 'raster' || source.type === 'vector' || source.type === 'raster-dem') {
-        if (source.url) source.url = this._authenticateSourceUrl(source.url);
+        if (source.url) source.url = this._setSourceUrlToken(source.url);
         if (source.tiles) {
-          source.tiles = source.tiles.map(tileUrl => this._authenticateSourceUrl(tileUrl));
+          source.tiles = source.tiles.map(tileUrl => this._setSourceUrlToken(tileUrl));
         }
       }
     });
@@ -428,7 +428,7 @@ export class BasemapStyle {
     return this.style;
   }
 
-  private _authenticateSourceUrl(sourceUrl: string, token: string = this._token): string {
+  private _setSourceUrlToken(sourceUrl: string, token: string = this._token): string {
     const url = new URL(sourceUrl, this._baseUrl);
     url.searchParams.set('f', 'json');
     url.searchParams.set('token', token);
@@ -469,7 +469,7 @@ export class BasemapStyle {
     for (const source of Object.values(newStyle.sources)) {
       if (source.type === 'raster' || source.type === 'vector' || source.type === 'raster-dem') {
         if (source.url && hasPreviousToken(source.url)) {
-          source.url = this._authenticateSourceUrl(source.url, toToken);
+          source.url = this._setSourceUrlToken(source.url, toToken);
         }
       }
     }
@@ -487,7 +487,7 @@ export class BasemapStyle {
       }
 
       const newTiles = source.tiles.map((tile) => {
-        return hasPreviousToken(tile) ? this._authenticateSourceUrl(tile, toToken) : tile;
+        return hasPreviousToken(tile) ? this._setSourceUrlToken(tile, toToken) : tile;
       });
 
       (newStyle.sources[tileManagerId] as VectorTileSource | RasterTileSource).tiles = newTiles;
