@@ -153,6 +153,7 @@ describe('BasemapStyle unit tests', () => {
     expect(style.sprite).toContain(`token=${apiKey}`);
     expect(style.glyphs).toContain(`token=${apiKey}`);
     expect(style.sources['esri'].tiles[0]).toContain(`token=${apiKey}`);
+    expect(style.sources['esri'].url).toContain(`token=${apiKey}`);
   })
 
   test('Should emit one authentication error for invalid token and terminate the style load', async () => {

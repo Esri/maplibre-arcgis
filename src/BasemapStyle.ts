@@ -399,6 +399,7 @@ export class BasemapStyle {
       const source = style.sources[sourceId];
 
       if (source.type === 'raster' || source.type === 'vector' || source.type === 'raster-dem') {
+        if (source.url) source.url = `${source.url}?f=json&token=${this._token}`;
         if (source.tiles.length > 0) {
           for (let i = 0; i < source.tiles.length; i++) source.tiles[i] = `${source.tiles[i]}?f=json&token=${this._token}`;
         }
