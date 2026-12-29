@@ -465,9 +465,11 @@ export class BasemapStyle {
     if (!map) throw new Error('Unable to update map tiles with new session token: Session does not have access to the map.');
     this._map = map;
     const newStyle: StyleSpecification = this._map.style.stylesheet;
+    // Check whether the URL's token matches the previous session token.
     const hasPreviousToken = (sourceUrl: string): boolean => new URL(sourceUrl, this._baseUrl).searchParams.get('token') === fromToken;
     for (const source of Object.values(newStyle.sources)) {
       if (source.type === 'raster' || source.type === 'vector' || source.type === 'raster-dem') {
+        // if the source URL contains the previous token, it will be updated to the new token
         if (source.url && hasPreviousToken(source.url)) {
           source.url = this._setSourceUrlToken(source.url, toToken);
         }
