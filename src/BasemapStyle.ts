@@ -67,7 +67,8 @@ export type MaplibreStyleOptions = StyleOptions & StyleSwapOptions;
  */
 export type BasemapStyleEventMap = {
   /**
-   * Fired when the basemap style is loaded.
+  * Fired when the style JSON has been fetched and rewritten, before it is applied to the map.
+  * Use the map's `load` or `style.load` event to wait until the map style is ready.
    */
   BasemapStyleLoad: BasemapStyle;
   /**
@@ -399,9 +400,9 @@ export class BasemapStyle {
       const source = style.sources[sourceId];
 
       if (source.type === 'raster' || source.type === 'vector' || source.type === 'raster-dem') {
-        if (source.url) source.url = `${source.url}?f=json&token=${this._token}`;
-        if (source.tiles.length > 0) {
-          for (let i = 0; i < source.tiles.length; i++) source.tiles[i] = `${source.tiles[i]}?f=json&token=${this._token}`;
+        if (source.url) source.url = this._authenticateSourceUrl(source.url);
+        if (source.tiles) {
+          source.tiles = source.tiles.map(tileUrl => this._authenticateSourceUrl(tileUrl));
         }
       }
     });
@@ -425,6 +426,14 @@ export class BasemapStyle {
     this.style = style;
     this._styleLoadHandler(this);
     return this.style;
+  }
+
+  private _authenticateSourceUrl(sourceUrl: string, token: string = this._token): string {
+    const url = new URL(sourceUrl, this._baseUrl);
+    url.searchParams.set('f', 'json');
+    url.searchParams.set('token', token);
+    const baseUrl = sourceUrl.split(/[?#]/, 1)[0];
+    return `${baseUrl}?${url.searchParams.toString()}${url.hash}`;
   }
 
   private _setEsriAttribution(): void {
@@ -456,6 +465,14 @@ export class BasemapStyle {
     if (!map) throw new Error('Unable to update map tiles with new session token: Session does not have access to the map.');
     this._map = map;
     const newStyle: StyleSpecification = this._map.style.stylesheet;
+    const hasPreviousToken = (sourceUrl: string): boolean => new URL(sourceUrl, this._baseUrl).searchParams.get('token') === fromToken;
+    for (const source of Object.values(newStyle.sources)) {
+      if (source.type === 'raster' || source.type === 'vector' || source.type === 'raster-dem') {
+        if (source.url && hasPreviousToken(source.url)) {
+          source.url = this._authenticateSourceUrl(source.url, toToken);
+        }
+      }
+    }
     // replace token in the styles tiles with the new session token
     for (const tileManagerId of Object.keys(this._map.style.tileManagers)) {
       const source: VectorTileSource | RasterTileSource = this._map.getSource(tileManagerId);
@@ -465,12 +482,12 @@ export class BasemapStyle {
       }
 
       // Skip if the source doesn't have tiles that include the old token
-      if (!source.tiles.some(tileUrl => tileUrl.includes(fromToken))) {
+      if (!source.tiles.some(hasPreviousToken)) {
         continue;
       }
 
       const newTiles = source.tiles.map((tile) => {
-        return tile.includes(fromToken) ? tile.replace(fromToken, toToken) : tile;
+        return hasPreviousToken(tile) ? this._authenticateSourceUrl(tile, toToken) : tile;
       });
 
       (newStyle.sources[tileManagerId] as VectorTileSource | RasterTileSource).tiles = newTiles;
