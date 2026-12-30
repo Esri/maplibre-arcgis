@@ -200,7 +200,7 @@ describe('BasemapStyle unit tests', () => {
     expect(new URL(tile).searchParams.get('custom')).toBe('value');
   });
 
-  test('Refreshes metadata and tile tokens while leaving unrelated credentials unchanged.', async () => {
+  test('Updates source and tile URLs using the previous session token without changing other credentials.', async () => {
     const oldToken = 'old+session/token=';
     const newToken = 'new+session/token=';
     const basemap = new BasemapStyle({ style: imageryStyle, session: { token: oldToken } });
