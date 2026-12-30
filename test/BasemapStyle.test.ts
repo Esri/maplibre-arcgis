@@ -168,7 +168,7 @@ describe('BasemapStyle unit tests', () => {
     });
   }
 
-  test('Replaces single or appended tokens with single while preserving sourceUrl parameters and fragments.', async () => {
+  test('Replaces single or appended tokens with single token while preserving sourceUrl parameters and fragments.', async () => {
     const token = 'test+token/with=special&characters';
     const basemap = new BasemapStyle({ style: imageryStyle, token });
     fetchMock.once(JSON.stringify({ version: 8, sources: { source: {
