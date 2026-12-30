@@ -7,7 +7,7 @@ describe('Browser tests with WebGL', () => {
 
   describe('BasemapStyle browser tests', () => {
 
-    test('Authenticated basemap requests complete before the map load event.', async ({setupPage}) => {
+    test('Loads the map with authenticated source and tile URLs.', async ({setupPage}) => {
       const page = await setupPage('basemap-style-mocked.html');
       const token = 'mock+basemap/token=';
       const requests = [];
