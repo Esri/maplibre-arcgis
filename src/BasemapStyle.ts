@@ -68,7 +68,6 @@ export type MaplibreStyleOptions = StyleOptions & StyleSwapOptions;
 export type BasemapStyleEventMap = {
   /**
   * Fired when the style JSON has been fetched and rewritten, before it is applied to the map.
-  * Use the map's `load` or `style.load` event to wait until the map style is ready.
    */
   BasemapStyleLoad: BasemapStyle;
   /**
