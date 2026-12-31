@@ -185,7 +185,7 @@ describe('BasemapStyle unit tests', () => {
     expect(url.hash).toBe('#metadata');
   });
 
-  test('Preserves URL format and other query params when adding token to tiles.', async () => {
+  test('Preserves URL content and other query params when adding token to tiles.', async () => {
     const token = 'test+token/with=special&characters';
     const basemap = new BasemapStyle({ style: imageryStyle, token });
     fetchMock.once(JSON.stringify({ version: 8, sources: { source: {
