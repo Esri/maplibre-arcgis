@@ -3,7 +3,7 @@ import type { Map, RasterTileSource, StyleOptions, StyleSpecification, StyleSwap
 import mitt, { type Emitter } from 'mitt';
 import { AttributionControl, type IAttributionControlOptions } from './AttributionControl';
 import type BasemapSession from './BasemapSession';
-import { checkItemId, warn, wrapAccessToken, type RestJSAuthenticationManager } from './Util';
+import { checkItemId, setUrlToken, warn, wrapAccessToken, type RestJSAuthenticationManager } from './Util';
 
 /**
  * Structure of a BasemapStyle object. Go to the [ArcGIS REST API](https://developers.arcgis.com/rest/basemap-styles/styles-self-get/) to learn more.
@@ -392,16 +392,16 @@ export class BasemapStyle {
       });
     if (!style) return;
     // Handle glyphs
-    if (style.glyphs) style.glyphs = `${style.glyphs}?f=json&token=${this._token}`;
+    if (style.glyphs) style.glyphs = setUrlToken(style.glyphs, this._token, true);
 
     // Handle sources
     Object.keys(style.sources).forEach((sourceId) => {
       const source = style.sources[sourceId];
 
       if (source.type === 'raster' || source.type === 'vector' || source.type === 'raster-dem') {
-        if (source.url) source.url = this._setSourceUrlToken(source.url);
+        if (source.url) source.url = setUrlToken(source.url, this._token, true);
         if (source.tiles) {
-          source.tiles = source.tiles.map(tileUrl => this._setSourceUrlToken(tileUrl));
+          source.tiles = source.tiles.map(tileUrl => setUrlToken(tileUrl, this._token, true));
         }
       }
     });
@@ -414,25 +414,17 @@ export class BasemapStyle {
 
       if (Array.isArray(style.sprite)) {
         style.sprite.forEach((sprite, id, spriteArray) => {
-          spriteArray[id].url = `${sprite.url}?token=${spriteToken}`;
+          spriteArray[id].url = setUrlToken(sprite.url, spriteToken);
         });
       }
       else {
-        style.sprite = `${style.sprite}?token=${spriteToken}`;
+        style.sprite = setUrlToken(style.sprite, spriteToken);
       }
     }
 
     this.style = style;
     this._styleLoadHandler(this);
     return this.style;
-  }
-
-  private _setSourceUrlToken(sourceUrl: string, token: string = this._token): string {
-    const url = new URL(sourceUrl, this._baseUrl);
-    url.searchParams.set('f', 'json');
-    url.searchParams.set('token', token);
-    const baseUrl = sourceUrl.split(/[?#]/, 1)[0];
-    return `${baseUrl}?${url.searchParams.toString()}${url.hash}`;
   }
 
   private _setEsriAttribution(): void {
@@ -465,17 +457,14 @@ export class BasemapStyle {
     this._map = map;
     const newStyle: StyleSpecification = this._map.style.stylesheet;
     // Check whether the URL's token matches the previous session token.
-    const hasPreviousToken = (sourceUrl: string): boolean => new URL(sourceUrl, this._baseUrl).searchParams.get('token') === fromToken;
-    for (const source of Object.values(newStyle.sources)) {
-      if (source.type === 'raster' || source.type === 'vector' || source.type === 'raster-dem') {
-        // if the source URL contains the previous token, it will be updated to the new token
-        if (source.url && hasPreviousToken(source.url)) {
-          source.url = this._setSourceUrlToken(source.url, toToken);
-        }
-      }
-    }
+    const hasPreviousToken = (sourceUrl: string): boolean => new URL(sourceUrl).searchParams.get('token') === fromToken;
     // replace token in the styles tiles with the new session token
     for (const tileManagerId of Object.keys(this._map.style.tileManagers)) {
+      const styleSource = newStyle.sources[tileManagerId];
+      if (!styleSource || (styleSource.type !== 'raster' && styleSource.type !== 'vector' && styleSource.type !== 'raster-dem')) continue;
+      if (styleSource.url && hasPreviousToken(styleSource.url)) {
+        styleSource.url = setUrlToken(styleSource.url, toToken, true);
+      }
       const source: VectorTileSource | RasterTileSource = this._map.getSource(tileManagerId);
       // skip if we can't find the source or the source doesn't have tiles
       if (!source || !source.tiles) {
@@ -488,23 +477,27 @@ export class BasemapStyle {
       }
 
       const newTiles = source.tiles.map((tile) => {
-        return hasPreviousToken(tile) ? this._setSourceUrlToken(tile, toToken) : tile;
+        return hasPreviousToken(tile) ? setUrlToken(tile, toToken, true) : tile;
       });
 
-      (newStyle.sources[tileManagerId] as VectorTileSource | RasterTileSource).tiles = newTiles;
+      styleSource.tiles = newTiles;
     }
 
     // replace the token in the glyph url, ensuring fonts continue loading
     const glyphs = this._map.getGlyphs();
-    if (glyphs.includes(fromToken)) {
-      newStyle.glyphs = glyphs.replace(fromToken, toToken);
+    if (glyphs && hasPreviousToken(glyphs)) {
+      newStyle.glyphs = setUrlToken(glyphs, toToken, true);
     }
 
     const sprites = this._map.getSprite();
-    for (const sprite of sprites) {
-      if (sprite.url.includes(fromToken)) {
-        newStyle.sprite = sprite.url.replace(fromToken, toToken);
-      }
+    if (Array.isArray(newStyle.sprite)) {
+      newStyle.sprite = sprites.map(sprite => ({
+        ...sprite,
+        url: hasPreviousToken(sprite.url) ? setUrlToken(sprite.url, toToken) : sprite.url,
+      }));
+    }
+    else if (typeof newStyle.sprite === 'string' && hasPreviousToken(newStyle.sprite)) {
+      newStyle.sprite = setUrlToken(newStyle.sprite, toToken);
     }
 
     this._map.setStyle(newStyle);

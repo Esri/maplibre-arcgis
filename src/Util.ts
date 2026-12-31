@@ -63,6 +63,14 @@ export const cleanUrl = (url: string): string => {
   return url;
 };
 
+export const setUrlToken = (resourceUrl: string, token: string, supplyFormatParam = false): string => {
+  const url = new URL(resourceUrl);
+  if (supplyFormatParam) url.searchParams.set('f', 'json');
+  url.searchParams.set('token', token);
+  const baseUrl = resourceUrl.split(/[?#]/, 1)[0];
+  return `${baseUrl}?${url.searchParams.toString()}${url.hash}`;
+};
+
 export const isRelativePath = (path: string): boolean => {
   if (!path.startsWith('http:\/\/') && !path.startsWith('https:\/\/')) {
     if (path.includes('../')) return true;

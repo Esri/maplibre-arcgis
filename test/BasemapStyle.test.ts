@@ -200,6 +200,30 @@ describe('BasemapStyle unit tests', () => {
     expect(new URL(tile).searchParams.get('custom')).toBe('value');
   });
 
+  for (const spriteArray of [false, true]) {
+    test(`Preserves glyph and sprite URL parameters with ${spriteArray ? 'array' : 'string'} sprites and session authentication.`, async () => {
+      const session = { token: 'session+token=', parentToken: 'parent+token=' };
+      const basemap = new BasemapStyle({ style: imageryStyle, session });
+      const spriteUrl = 'https://example.com/sprite?custom=value&token=old';
+      fetchMock.once(JSON.stringify({ version: 8, sources: {}, layers: [],
+        glyphs: 'https://example.com/{fontstack}/{range}.pbf?custom=value&token=old',
+        sprite: spriteArray ? [{ id: 'default', url: spriteUrl }] : spriteUrl
+      }));
+
+      const style = await basemap.loadStyle();
+      const glyphs = new URL(style.glyphs);
+      const sprite = new URL(spriteArray ? style.sprite[0].url : style.sprite);
+
+      expect(glyphs.searchParams.getAll('token')).toEqual([session.token]);
+      expect(glyphs.searchParams.get('custom')).toBe('value');
+      expect(glyphs.searchParams.get('f')).toBe('json');
+      expect(style.glyphs).toContain('/{fontstack}/{range}.pbf');
+      expect(sprite.searchParams.getAll('token')).toEqual([session.parentToken]);
+      expect(sprite.searchParams.get('custom')).toBe('value');
+      expect(sprite.searchParams.has('f')).toBe(false);
+    });
+  }
+
   test('Updates source and tile URLs using the previous session token without changing other credentials.', async () => {
     const oldToken = 'old+session/token=';
     const newToken = 'new+session/token=';
@@ -212,10 +236,20 @@ describe('BasemapStyle unit tests', () => {
     delete style.sources.terrain.tiles;
     const unrelated = { type: 'vector', url: 'https://example.com/other?token=other-token', tiles: [] };
     style.sources.unrelated = structuredClone(unrelated);
+    const runtimeTiles = [`https://example.com/runtime/{z}/{x}/{y}?token=${encodeURIComponent(oldToken)}`];
+    const runtimeSources = {
+      imagery: { tiles: runtimeTiles },
+      terrain: {},
+      unrelated: { tiles: [`https://example.com/other/{z}/{x}/{y}?custom=${encodeURIComponent(oldToken)}&token=${encodeURIComponent(`${oldToken}suffix`)}`] }
+    };
+    const glyphs = `https://example.com/{fontstack}/{range}.pbf?custom=value&token=${encodeURIComponent(oldToken)}`;
+    const sprites = [{ id: 'first', url: `https://example.com/first?token=${encodeURIComponent(oldToken)}` },
+      { id: 'second', url: 'https://example.com/second?token=parent-token' }];
+    style.sprite = structuredClone(sprites);
     const map = {
-      style: { stylesheet: style, tileManagers: { imagery: {} } },
-      getSource: sourceId => style.sources[sourceId],
-      getGlyphs: () => '', getSprite: () => [], setStyle: vi.fn()
+      style: { stylesheet: style, tileManagers: { imagery: {}, terrain: {}, unrelated: {} } },
+      getSource: sourceId => runtimeSources[sourceId],
+      getGlyphs: () => glyphs, getSprite: () => sprites, setStyle: vi.fn()
     };
 
     basemap._updateToken(oldToken, newToken, map);
@@ -224,7 +258,44 @@ describe('BasemapStyle unit tests', () => {
     expect(new URL(style.sources.terrain.url).searchParams.get('token')).toBe(newToken);
     expect(new URL(style.sources.imagery.tiles[0]).searchParams.get('token')).toBe(newToken);
     expect(style.sources.imagery.tiles[0]).toContain('/{z}/{x}/{y}');
+    expect(style.sources.imagery.tiles[0]).toContain('/runtime/');
+    expect(style.sources.terrain.tiles).toBeUndefined();
     expect(style.sources.unrelated).toEqual(unrelated);
+    expect(new URL(style.glyphs).searchParams.get('token')).toBe(newToken);
+    expect(style.glyphs).toContain('/{fontstack}/{range}.pbf');
+    expect(new URL(style.sprite[0].url).searchParams.get('token')).toBe(newToken);
+    expect(new URL(style.sprite[0].url).searchParams.has('f')).toBe(false);
+    expect(style.sprite[1]).toEqual(sprites[1]);
+    expect(map.setStyle).toHaveBeenCalledExactlyOnceWith(style);
+  });
+
+  test('Refreshes tiles independently of source credentials and handles sources without runtime tiles.', () => {
+    const basemap = new BasemapStyle({ style: imageryStyle, token: 'old+token=' });
+    const oldToken = 'old+token=';
+    const newToken = 'new+token=';
+    const authenticatedUrl = `https://example.com/resource?token=${encodeURIComponent(oldToken)}`;
+    const style = { version: 8, sources: {
+      mixed: { type: 'vector', url: 'https://example.com/source?token=other-token' },
+      missing: { type: 'raster', url: authenticatedUrl },
+      geojson: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } }
+    }, layers: [], sprite: `${authenticatedUrl}&custom=value#sprite` };
+    const map = {
+      style: { stylesheet: style, tileManagers: { mixed: {}, missing: {}, geojson: {}, removed: {} } },
+      getSource: sourceId => sourceId === 'mixed' ? { tiles: [authenticatedUrl, 'https://example.com/public'] } : undefined,
+      getGlyphs: () => undefined, getSprite: () => [], setStyle: vi.fn()
+    };
+
+    basemap._updateToken(oldToken, newToken, map);
+
+    expect(new URL(style.sources.mixed.url).searchParams.get('token')).toBe('other-token');
+    expect(new URL(style.sources.mixed.tiles[0]).searchParams.get('token')).toBe(newToken);
+    expect(style.sources.mixed.tiles[1]).toBe('https://example.com/public');
+    expect(new URL(style.sources.missing.url).searchParams.get('token')).toBe(newToken);
+    expect(style.sources.missing.tiles).toBeUndefined();
+    expect(new URL(style.sprite).searchParams.get('token')).toBe(newToken);
+    expect(new URL(style.sprite).searchParams.get('custom')).toBe('value');
+    expect(new URL(style.sprite).hash).toBe('#sprite');
+    expect(new URL(style.sprite).searchParams.has('f')).toBe(false);
     expect(map.setStyle).toHaveBeenCalledExactlyOnceWith(style);
   });
 
