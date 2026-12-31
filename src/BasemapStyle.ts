@@ -460,11 +460,13 @@ export class BasemapStyle {
     const hasPreviousToken = (sourceUrl: string): boolean => new URL(sourceUrl).searchParams.get('token') === fromToken;
     // replace token in the styles tiles with the new session token
     for (const tileManagerId of Object.keys(this._map.style.tileManagers)) {
+      // update the token in the style source URL if it contains the previous token
       const styleSource = newStyle.sources[tileManagerId];
       if (!styleSource || (styleSource.type !== 'raster' && styleSource.type !== 'vector' && styleSource.type !== 'raster-dem')) continue;
       if (styleSource.url && hasPreviousToken(styleSource.url)) {
         styleSource.url = setUrlToken(styleSource.url, toToken, true);
       }
+      // update the token in the source tiles that contain the previous token
       const source: VectorTileSource | RasterTileSource = this._map.getSource(tileManagerId);
       // skip if we can't find the source or the source doesn't have tiles
       if (!source || !source.tiles) {
