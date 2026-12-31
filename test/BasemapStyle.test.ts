@@ -142,7 +142,7 @@ describe('BasemapStyle unit tests', () => {
     expect(basemap._styleUrl).toContain(`/items/${customStyle}`);
   });
 
-  test('Loads the style as JSON and attaches the access token to sources, sprites, and glyphs.', async ({apiKey}) => {
+  test('adds token to sources, tiles, sprites, and glyphs.', async ({apiKey}) => {
     const basemap = new BasemapStyle({
       style: arcgisStyle,
       token: apiKey
@@ -157,7 +157,7 @@ describe('BasemapStyle unit tests', () => {
   })
 
   for (const type of ['raster', 'vector', 'raster-dem']) {
-    test(`Authenticates a URL-only ${type} source.`, async () => {
+    test(`Authenticates a URL-only ${type} source without tiles.`, async () => {
       const basemap = new BasemapStyle({ style: imageryStyle, token: 'test-token' });
       fetchMock.once(JSON.stringify({ version: 8, sources: { source: { type, url: 'https://example.com/service' } }, layers: [] }));
 
@@ -168,7 +168,7 @@ describe('BasemapStyle unit tests', () => {
     });
   }
 
-  test('Replaces single or duped tokens with single token while preserving source URL parameters and fragments.', async () => {
+  test('Replaces existing source URL tokens while preserving other parameters and fragments.', async () => {
     const token = 'test+token/with=special&characters';
     const basemap = new BasemapStyle({ style: imageryStyle, token });
     fetchMock.once(JSON.stringify({ version: 8, sources: { source: {
@@ -185,7 +185,7 @@ describe('BasemapStyle unit tests', () => {
     expect(url.hash).toBe('#metadata');
   });
 
-  test('Preserves full URL when adding token to tiles.', async () => {
+  test('Preserves URL format and other query params when adding token to tiles.', async () => {
     const token = 'test+token/with=special&characters';
     const basemap = new BasemapStyle({ style: imageryStyle, token });
     fetchMock.once(JSON.stringify({ version: 8, sources: { source: {
@@ -202,7 +202,7 @@ describe('BasemapStyle unit tests', () => {
 
   // test both string and array sprite formats
   for (const spriteArray of [false, true]) {
-    test(`Preserves URL parameters when adding token to sprites of ${spriteArray ? 'array' : 'string'} type.`, async () => {
+    test(`Adds session token to glyphs and parent token to ${spriteArray ? 'array' : 'string'} sprites.`, async () => {
       const session = { token: 'session+token=', parentToken: 'parent+token=' };
       const basemap = new BasemapStyle({ style: imageryStyle, session });
       const spriteUrl = 'https://example.com/sprite?custom=value&token=old';
@@ -225,7 +225,7 @@ describe('BasemapStyle unit tests', () => {
     });
   }
 
-  test('Refreshes token in source and tile URLs without changing other credentials.', async () => {
+  test('Refreshes source, tile, glyph, and sprite tokens without changing other credentials', async () => {
     const oldToken = 'old+session/token=';
     const newToken = 'new+session/token=';
     const basemap = new BasemapStyle({ style: imageryStyle, session: { token: oldToken } });
@@ -272,7 +272,7 @@ describe('BasemapStyle unit tests', () => {
     expect(map.setStyle).toHaveBeenCalledExactlyOnceWith(style);
   });
 
-  test('Should update with the new token everywhere the old token exists independently across sources and tiles', () => {
+  test('Refreshes source and tile tokens independently while preserving other credentials.', () => {
     const basemap = new BasemapStyle({ style: imageryStyle, token: 'old+token=' });
     const oldToken = 'old+token=';
     const newToken = 'new+token=';
